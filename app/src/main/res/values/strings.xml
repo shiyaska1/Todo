@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">My To-Do</string>
+
+    <!-- Notification channels -->
+    <string name="channel_alarm_name">To-Do reminders</string>
+    <string name="channel_alarm_desc">Alarm-style reminders when a to-do\'s time arrives</string>
+    <string name="channel_service_name">Background sync</string>
+    <string name="channel_service_desc">Keeps reminders working reliably in the background</string>
+
+    <!-- Onboarding / permissions -->
+    <string name="perm_title">A few permissions for reliable reminders</string>
+    <string name="perm_battery_title">Unrestricted battery usage</string>
+    <string name="perm_battery_body">Android normally slows down or stops apps running in the background to save battery. Please allow "Unrestricted" / "Don\'t optimize" for My To-Do, otherwise reminders may arrive late or not at all.</string>
+    <string name="perm_battery_action">Allow full background use</string>
+    <string name="perm_notif_title">Notifications</string>
+    <string name="perm_notif_body">Needed so reminders can actually show up.</string>
+    <string name="perm_notif_action">Allow notifications</string>
+    <string name="perm_exact_alarm_title">Exact alarms</string>
+    <string name="perm_exact_alarm_body">Lets reminders fire at the exact time you set, not "sometime around" it.</string>
+    <string name="perm_exact_alarm_action">Allow exact alarms</string>
+    <string name="perm_continue">Continue to My To-Do</string>
+    <string name="perm_skip">Skip for now</string>
+
+    <!-- Server setup -->
+    <string name="server_setup_title">Connect to your To-Do server</string>
+    <string name="server_setup_hint">Enter the web address where you installed the PHP backend, e.g. https://yourdomain.com/todo/todo-app/</string>
+    <string name="server_url_label">Server address</string>
+    <string name="save">Save</string>
+
+    <!-- Main / Today -->
+    <string name="title_today">Today</string>
+    <string name="title_history">History</string>
+    <string name="title_templates">Common To-Dos</string>
+    <string name="title_manage">Delete / Manage</string>
+    <string name="title_settings">Settings</string>
+    <string name="empty_today">No to-dos for today yet. Tap + to add one.</string>
+    <string name="add_todo">Add to-do</string>
+
+    <!-- Edit screen -->
+    <string name="hint_title">What do you need to do?</string>
+    <string name="label_date">Date</string>
+    <string name="label_time">Time (optional)</string>
+    <string name="label_template">Save as a "common to-do" I can reuse/copy later (no fixed date)</string>
+    <string name="label_notify">Notify/alarm me for this one</string>
+    <string name="attach_camera">Camera</string>
+    <string name="attach_gallery">Gallery</string>
+    <string name="attach_video">Video</string>
+    <string name="attach_voice">Voice</string>
+    <string name="stop_recording">Stop</string>
+    <string name="cancel">Cancel</string>
+
+    <!-- Postpone -->
+    <string name="postpone_title">Can\'t finish this now?</string>
+    <string name="postpone_body">Add a short note and/or move it to a later date/time. It will otherwise carry forward to tomorrow automatically.</string>
+    <string name="label_comment">Note (optional)</string>
+
+    <!-- Templates / copy -->
+    <string name="copy_to">Copy selected to…</string>
+    <string name="scope_day">One day</string>
+    <string name="scope_week">Whole week</string>
+    <string name="scope_month">Whole month</string>
+    <string name="scope_year">Whole year</string>
+    <string name="do_copy">Copy to selected date(s)</string>
+    <string name="new_template">New common to-do</string>
+
+    <!-- Manage / delete -->
+    <string name="scope_all">Everything</string>
+    <string name="do_delete">Delete</string>
+
+    <!-- Alarm screen -->
+    <string name="alarm_reminder">⏰ Reminder</string>
+    <string name="alarm_snooze">Snooze (stop for today)</string>
+    <string name="alarm_postpone">Open &amp; Postpone</string>
+</resources>
