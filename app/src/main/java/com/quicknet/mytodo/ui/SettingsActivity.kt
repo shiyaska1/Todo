@@ -10,14 +10,11 @@ import android.os.Bundle
 import android.provider.Settings
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
-import androidx.lifecycle.lifecycleScope
-import com.quicknet.mytodo.alarm.AlarmScheduler
 import com.quicknet.mytodo.data.Prefs
 import com.quicknet.mytodo.databinding.ActivitySettingsBinding
 import com.quicknet.mytodo.service.SyncWorker
 import com.quicknet.mytodo.service.TodoForegroundService
 import com.quicknet.mytodo.util.BatteryOptimizationHelper
-import kotlinx.coroutines.launch
 
 class SettingsActivity : AppCompatActivity() {
 
@@ -30,20 +27,7 @@ class SettingsActivity : AppCompatActivity() {
         title = getString(com.quicknet.mytodo.R.string.title_settings)
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
 
-        binding.editServerUrl.setText(Prefs.getServerRootUrl(this))
         binding.switchForegroundService.isChecked = Prefs.isForegroundServiceEnabled(this)
-
-        binding.btnSaveUrl.setOnClickListener {
-            val url = binding.editServerUrl.text?.toString()?.trim().orEmpty()
-            if (url.isEmpty()) {
-                binding.serverUrlLayout.error = "Please enter your server address."
-                return@setOnClickListener
-            }
-            binding.serverUrlLayout.error = null
-            Prefs.setServerRootUrl(this, url)
-            Toast.makeText(this, "Saved.", Toast.LENGTH_SHORT).show()
-            lifecycleScope.launch { AlarmScheduler.syncAndScheduleAll(this@SettingsActivity) }
-        }
 
         binding.switchForegroundService.setOnCheckedChangeListener { _, checked ->
             Prefs.setForegroundServiceEnabled(this, checked)

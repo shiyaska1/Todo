@@ -16,11 +16,13 @@ import com.quicknet.mytodo.databinding.ActivityOnboardingBinding
 import com.quicknet.mytodo.util.BatteryOptimizationHelper
 
 /**
- * First-run setup: where the PHP backend lives, plus the three permission
- * requests the user explicitly asked for ("while install ask permission
- * battery full") so reminders are not throttled or killed in the background.
- * Each is the OS's own dialog — this screen only launches them and reflects
- * their state back; it never pretends to grant a permission itself.
+ * First-run setup: the three permission requests the user explicitly
+ * asked for ("while install ask permission battery full") so reminders
+ * are not throttled or killed in the background. Each is the OS's own
+ * dialog — this screen only launches them and reflects their state back;
+ * it never pretends to grant a permission itself. The app works fully
+ * offline (everything is stored in a local SQLite database), so there is
+ * no server address to set up here.
  */
 class OnboardingActivity : AppCompatActivity() {
 
@@ -34,8 +36,6 @@ class OnboardingActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityOnboardingBinding.inflate(layoutInflater)
         setContentView(binding.root)
-
-        binding.editServerUrl.setText(Prefs.getServerRootUrl(this))
 
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
             binding.sectionNotif.visibility = android.view.View.GONE
@@ -120,13 +120,6 @@ class OnboardingActivity : AppCompatActivity() {
     }
 
     private fun finishOnboarding() {
-        val url = binding.editServerUrl.text?.toString()?.trim().orEmpty()
-        if (url.isEmpty()) {
-            binding.serverUrlLayout.error = "Please enter your server address first."
-            return
-        }
-        binding.serverUrlLayout.error = null
-        Prefs.setServerRootUrl(this, url)
         Prefs.setOnboarded(this, true)
         startActivity(Intent(this, MainActivity::class.java))
         finish()

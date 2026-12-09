@@ -17,11 +17,11 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Fires every time a to-do's AlarmManager.setAlarmClock() trigger goes
- * off. Shows the notification immediately (no network dependency, so it
- * is never late), then re-checks the server so it can decide whether to
- * arm the next repeat (every 2 minutes) — this means Snoozing or
- * postponing from the web app / another device also stops the Android
- * repeats within one cycle.
+ * off. Shows the notification immediately (this is a purely local check,
+ * so it is never late), then re-checks the local database so it can
+ * decide whether to arm the next repeat (every 2 minutes) — this means
+ * snoozing or postponing it from the notification itself stops the
+ * repeats within one cycle too.
  */
 class AlarmReceiver : BroadcastReceiver() {
 
@@ -31,11 +31,11 @@ class AlarmReceiver : BroadcastReceiver() {
         val title = intent.getStringExtra(AlarmScheduler.EXTRA_TODO_TITLE) ?: ""
         val time = intent.getStringExtra(AlarmScheduler.EXTRA_TODO_TIME)
 
-        // Show right away — this must never wait on the network.
+        // Show right away.
         showNotification(context, todoId, title, time)
 
-        // Then double-check with the server before arming the next
-        // repeat, in case it was snoozed/completed/postponed elsewhere.
+        // Then double-check the local database before arming the next
+        // repeat, in case it was snoozed/completed/postponed in the meantime.
         val pendingResult = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
@@ -44,8 +44,8 @@ class AlarmReceiver : BroadcastReceiver() {
                     val result = repo.today()
                     val items = result.getOrNull()?.items
                     if (items == null) {
-                        // Network hiccup — keep repeating on the existing
-                        // schedule rather than silently going quiet.
+                        // Unexpected read failure — keep repeating on the
+                        // existing schedule rather than silently going quiet.
                         rescheduleRepeat(context, todoId, title, time)
                         return@withTimeoutOrNull
                     }

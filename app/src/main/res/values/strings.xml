@@ -22,10 +22,9 @@
     <string name="perm_continue">Continue to My To-Do</string>
     <string name="perm_skip">Skip for now</string>
 
-    <!-- Server setup -->
-    <string name="server_setup_title">Connect to your To-Do server</string>
-    <string name="server_setup_hint">Enter the web address where you installed the PHP backend, e.g. https://yourdomain.com/todo/todo-app/</string>
-    <string name="server_url_label">Server address</string>
+    <!-- Offline intro (onboarding) -->
+    <string name="offline_intro_title">Works fully offline</string>
+    <string name="offline_intro_body">Everything you add is saved on this phone only, in its own local database. No internet connection is needed, and nothing is sent anywhere.</string>
     <string name="save">Save</string>
 
     <!-- Main / Today -->
@@ -61,7 +60,6 @@
     <string name="scope_week">Whole week</string>
     <string name="scope_month">Whole month</string>
     <string name="scope_year">Whole year</string>
-    <string name="do_copy">Copy to selected date(s)</string>
     <string name="new_template">New common to-do</string>
 
     <!-- Manage / delete -->

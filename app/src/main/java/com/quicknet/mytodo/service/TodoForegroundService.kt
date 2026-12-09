@@ -63,7 +63,7 @@ class TodoForegroundService : Service() {
                     try {
                         AlarmScheduler.syncAndScheduleAll(this@TodoForegroundService)
                     } catch (e: Exception) {
-                        // Network hiccup — try again next tick.
+                        // Shouldn't happen against a local database — try again next tick regardless.
                     }
                     delay(TICK_MS)
                 }
@@ -85,7 +85,7 @@ class TodoForegroundService : Service() {
         private const val TICK_MS = 5 * 60 * 1000L // re-sync every 5 minutes
 
         fun startIfEnabled(context: Context) {
-            if (!Prefs.isConfigured(context) || !Prefs.isForegroundServiceEnabled(context)) return
+            if (!Prefs.isForegroundServiceEnabled(context)) return
             val intent = Intent(context, TodoForegroundService::class.java)
             ContextCompat.startForegroundService(context, intent)
         }

@@ -2,4 +2,8 @@
 <paths>
     <external-cache-path name="attachments" path="attachments/" />
     <cache-path name="cache" path="." />
+    <!-- Where TodoRepository.AttachmentFile permanently stores every
+         captured/picked attachment, now that there is no server to
+         upload to — this app's own files dir, not the cache. -->
+    <files-path name="saved_attachments" path="attachments/" />
 </paths>

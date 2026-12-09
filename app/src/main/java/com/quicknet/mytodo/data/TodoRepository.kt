@@ -3,47 +3,59 @@ package com.quicknet.mytodo.data
 import android.content.Context
 import android.net.Uri
 import android.webkit.MimeTypeMap
+import com.quicknet.mytodo.data.local.AppDatabase
+import com.quicknet.mytodo.data.local.TodoEntity
+import com.quicknet.mytodo.util.DateTimeUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import okhttp3.MediaType.Companion.toMediaTypeOrNull
-import okhttp3.MultipartBody
-import okhttp3.RequestBody
-import okhttp3.RequestBody.Companion.asRequestBody
-import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
+import java.util.UUID
 
 /**
- * Thin wrapper around [TodoApi] that centralizes error handling (every
- * call returns a [Result]) and multipart/attachment plumbing, so UI code
- * never touches Retrofit/OkHttp types directly.
+ * Everything the app knows lives in this on-device SQLite database
+ * (via Room) — there is no server, and this class never makes a network
+ * call. It is the single source of truth, and the single place that
+ * maps between the DB row shape ([TodoEntity]) and the shape the UI
+ * works with ([TodoDto]), and that decides display ordering (manual
+ * drag order vs. default date/time order, completed always last).
  */
 class TodoRepository(private val context: Context) {
 
-    private fun api(): TodoApi =
-        ApiClient.get(context) ?: throw IllegalStateException("Server address not configured yet.")
+    private val dao = AppDatabase.get(context).todoDao()
+    private val isoDateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+    private val isoDateTimeFormat = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
 
-    private fun text(value: String): RequestBody = value.toRequestBody("text/plain".toMediaTypeOrNull())
-
-    @Suppress("UNCHECKED_CAST")
-    private suspend fun <T> call(block: suspend (TodoApi) -> ApiEnvelope<T>): Result<T> = withContext(Dispatchers.IO) {
+    private suspend fun <T> call(block: suspend () -> T): Result<T> = withContext(Dispatchers.IO) {
         try {
-            val resp = block(api())
-            if (resp.ok) {
-                // Some actions (complete/delete/stop_alarm/...) return no "data"
-                // at all — fine for Result<Unit> callers that only check success.
-                Result.success(resp.data as T)
-            } else {
-                Result.failure(Exception(resp.messageOrError()))
-            }
+            Result.success(block())
         } catch (e: Exception) {
             Result.failure(e)
         }
     }
 
-    suspend fun today(): Result<TodayData> = call { it.today() }
-    suspend fun day(date: String): Result<TodayData> = call { it.day(date = date) }
-    suspend fun history(start: String, end: String): Result<List<TodoDto>> = call { it.history(start = start, end = end) }
-    suspend fun templates(): Result<List<TodoDto>> = call { it.templates() }
+    // ---- Reads ----
+
+    /** Today's list — also runs the daily housekeeping: unfinished items from earlier dates automatically carry forward to today. */
+    suspend fun today(): Result<TodayData> = call {
+        val todayIso = DateTimeUtils.todayIso()
+        carryForwardOverdue(todayIso)
+        TodayData(todayIso, loadAndSort(todayIso))
+    }
+
+    suspend fun history(start: String, end: String): Result<List<TodoDto>> = call {
+        dao.getHistory(start, end)
+            .map { it.toDto() }
+            .sortedWith(compareByDescending<TodoDto> { it.date }.thenBy { it.sort_order })
+    }
+
+    suspend fun templates(): Result<List<TodoDto>> = call {
+        dao.getTemplates().map { it.toDto() }
+    }
+
+    // ---- Writes ----
 
     suspend fun create(
         title: String,
@@ -53,14 +65,30 @@ class TodoRepository(private val context: Context) {
         notifyEnabled: Boolean,
         attachment: AttachmentFile?
     ): Result<CreateResult> = call {
-        it.create(
-            title = text(title),
-            date = date?.let { d -> text(d) },
-            time = time?.let { t -> text(t) },
-            isTemplate = text(if (isTemplate) "1" else "0"),
-            notifyEnabled = text(if (notifyEnabled) "1" else "0"),
-            attachment = attachment?.toMultipart()
+        val now = System.currentTimeMillis()
+        val targetDate = if (isTemplate) null else date
+        val nextSort = if (targetDate != null) dao.maxSortOrderForDate(targetDate) + 1 else 0
+        val entity = TodoEntity(
+            title = title,
+            date = targetDate,
+            time = time,
+            sortOrder = nextSort,
+            manualSort = false,
+            status = "pending",
+            isTemplate = isTemplate,
+            comment = null,
+            attachmentPath = attachment?.path,
+            attachmentType = attachment?.type,
+            originalDate = targetDate,
+            carriedCount = 0,
+            alarmStopped = false,
+            notifyEnabled = notifyEnabled,
+            createdAt = now,
+            updatedAt = now,
+            completedAt = null
         )
+        val id = dao.insert(entity)
+        CreateResult(id.toInt())
     }
 
     suspend fun update(
@@ -72,48 +100,200 @@ class TodoRepository(private val context: Context) {
         notifyEnabled: Boolean? = null,
         attachment: AttachmentFile? = null
     ): Result<Unit> = call {
-        it.update(
-            id = text(id.toString()),
-            title = title?.let { v -> text(v) },
-            date = date?.let { v -> text(v) },
-            time = time?.let { v -> text(v) },
-            comment = comment?.let { v -> text(v) },
-            notifyEnabled = notifyEnabled?.let { v -> text(if (v) "1" else "0") },
-            attachment = attachment?.toMultipart()
+        val existing = dao.getById(id) ?: throw IllegalStateException("To-do not found.")
+        val updated = existing.copy(
+            title = title ?: existing.title,
+            date = if (existing.isTemplate) existing.date else (date ?: existing.date),
+            time = time ?: existing.time,
+            comment = comment ?: existing.comment,
+            notifyEnabled = notifyEnabled ?: existing.notifyEnabled,
+            attachmentPath = attachment?.path ?: existing.attachmentPath,
+            attachmentType = attachment?.type ?: existing.attachmentType,
+            updatedAt = System.currentTimeMillis()
         )
+        dao.update(updated)
     }
 
-    suspend fun complete(id: Int): Result<Unit> = call { it.complete(id) }
-    suspend fun uncomplete(id: Int): Result<Unit> = call { it.uncomplete(id) }
-    suspend fun reorder(ids: List<String>): Result<Unit> = call { it.reorder(ReorderBody(ids)) }
+    suspend fun complete(id: Int): Result<Unit> = call {
+        dao.setStatus(id, "completed", System.currentTimeMillis(), System.currentTimeMillis())
+    }
 
-    suspend fun postpone(id: Int, date: String, time: String, comment: String): Result<Unit> =
-        call { it.postpone(id, date, time, comment) }
+    suspend fun uncomplete(id: Int): Result<Unit> = call {
+        dao.setStatus(id, "pending", null, System.currentTimeMillis())
+    }
 
-    suspend fun stopAlarm(id: Int): Result<Unit> = call { it.stopAlarm(id) }
-
-    suspend fun deleteSingle(id: Int): Result<Unit> = call { it.delete(mapOf("scope" to "single", "id" to id.toString())) }
-    suspend fun deleteTemplate(id: Int): Result<Unit> = call { it.delete(mapOf("scope" to "template", "id" to id.toString())) }
-    suspend fun deleteDay(date: String): Result<Unit> = call { it.delete(mapOf("scope" to "day", "date" to date)) }
-    suspend fun deleteWeek(date: String): Result<Unit> = call { it.delete(mapOf("scope" to "week", "date" to date)) }
-    suspend fun deleteMonth(year: Int, month: Int): Result<Unit> =
-        call { it.delete(mapOf("scope" to "month", "year" to year.toString(), "month" to month.toString())) }
-    suspend fun deleteYear(year: Int): Result<Unit> = call { it.delete(mapOf("scope" to "year", "year" to year.toString())) }
-    suspend fun deleteAll(): Result<Unit> = call { it.delete(mapOf("scope" to "all", "confirm" to "1")) }
-
-    suspend fun copyTemplates(ids: List<Int>, body: CopyTemplatesBody): Result<CopyResult> =
-        call { it.copyTemplates(body.copy(ids = ids)) }
-
-    /** Builds the absolute URL for an attachment path the server returned (e.g. "uploads/2026/12/x.jpg"). */
-    fun attachmentUrl(relativePath: String): String = Prefs.getApiBaseUrl(context) + relativePath
-
-    /** A file ready to upload, already copied to app-local storage so a content:// Uri permission expiring mid-upload can't break it. */
-    class AttachmentFile(private val file: File, private val mimeType: String) {
-        fun toMultipart(): MultipartBody.Part {
-            val body = file.asRequestBody(mimeType.toMediaTypeOrNull())
-            return MultipartBody.Part.createFormData("attachment", file.name, body)
+    /** Manual drag-reorder: locks in this exact order for the given (pending) ids from now on. */
+    suspend fun reorder(ids: List<String>): Result<Unit> = call {
+        val now = System.currentTimeMillis()
+        ids.forEachIndexed { index, idString ->
+            idString.toIntOrNull()?.let { dao.setSortOrder(it, index, now) }
         }
+    }
 
+    suspend fun postpone(id: Int, date: String, time: String, comment: String): Result<Unit> = call {
+        dao.postpone(id, date, time.ifEmpty { null }, comment.ifEmpty { null }, System.currentTimeMillis())
+    }
+
+    suspend fun stopAlarm(id: Int): Result<Unit> = call {
+        dao.stopAlarm(id, System.currentTimeMillis())
+    }
+
+    suspend fun deleteSingle(id: Int): Result<Unit> = call { dao.deleteById(id) }
+    suspend fun deleteTemplate(id: Int): Result<Unit> = call { dao.deleteById(id) }
+    suspend fun deleteDay(date: String): Result<Unit> = call { dao.deleteByDate(date) }
+
+    suspend fun deleteWeek(date: String): Result<Unit> = call {
+        val (start, end) = weekRange(date)
+        dao.deleteByDateRange(start, end)
+    }
+
+    suspend fun deleteMonth(year: Int, month: Int): Result<Unit> = call {
+        dao.deleteByYearMonth(String.format(Locale.US, "%04d-%02d", year, month))
+    }
+
+    suspend fun deleteYear(year: Int): Result<Unit> = call {
+        dao.deleteByYear(String.format(Locale.US, "%04d", year))
+    }
+
+    suspend fun deleteAll(): Result<Unit> = call { dao.deleteAll() }
+
+    /** Copies the chosen templates onto every date the picked scope covers. */
+    suspend fun copyTemplates(ids: List<Int>, body: CopyTemplatesBody): Result<CopyResult> = call {
+        val templates = ids.mapNotNull { dao.getById(it) }.filter { it.isTemplate }
+        val targetDates = datesForScope(body)
+        val now = System.currentTimeMillis()
+        var created = 0
+        for (targetDate in targetDates) {
+            var nextSort = dao.maxSortOrderForDate(targetDate)
+            for (template in templates) {
+                nextSort += 1
+                dao.insert(
+                    TodoEntity(
+                        title = template.title,
+                        date = targetDate,
+                        time = template.time,
+                        sortOrder = nextSort,
+                        manualSort = false,
+                        status = "pending",
+                        isTemplate = false,
+                        comment = null,
+                        attachmentPath = template.attachmentPath,
+                        attachmentType = template.attachmentType,
+                        originalDate = targetDate,
+                        carriedCount = 0,
+                        alarmStopped = false,
+                        notifyEnabled = template.notifyEnabled,
+                        createdAt = now,
+                        updatedAt = now,
+                        completedAt = null
+                    )
+                )
+                created++
+            }
+        }
+        CopyResult(created, targetDates)
+    }
+
+    // ---- Internal helpers ----
+
+    private suspend fun loadAndSort(date: String): List<TodoDto> {
+        val rows = dao.getByDate(date).map { it.toDto() }
+        val pending = rows.filter { it.isPending }
+        val completed = rows.filter { it.isCompleted }
+
+        val manualModeOn = pending.any { it.manual_sort }
+        val sortedPending = if (manualModeOn) {
+            pending.sortedBy { it.sort_order }
+        } else {
+            pending.sortedWith(
+                compareBy<TodoDto> { it.time == null } // items with a time come first
+                    .thenBy { it.time }
+                    .thenBy { it.sort_order }
+            )
+        }
+        val sortedCompleted = completed.sortedBy { it.completed_at ?: "" }
+        return sortedPending + sortedCompleted
+    }
+
+    /** "I forget to complete, automatically carry forward to next day." */
+    private suspend fun carryForwardOverdue(todayIso: String) {
+        val overdue = dao.getOverduePending(todayIso)
+        val now = System.currentTimeMillis()
+        for (item in overdue) {
+            dao.carryForward(item.id, todayIso, now)
+        }
+    }
+
+    private fun weekRange(dateIso: String): Pair<String, String> {
+        val cal = Calendar.getInstance()
+        cal.time = isoDateFormat.parse(dateIso) ?: cal.time
+        cal.set(Calendar.DAY_OF_WEEK, cal.firstDayOfWeek)
+        val start = isoDateFormat.format(cal.time)
+        cal.add(Calendar.DAY_OF_MONTH, 6)
+        val end = isoDateFormat.format(cal.time)
+        return start to end
+    }
+
+    private fun datesForScope(body: CopyTemplatesBody): List<String> {
+        return when (body.scope) {
+            "day" -> listOfNotNull(body.date)
+            "week" -> {
+                val (start, _) = weekRange(body.date ?: DateTimeUtils.todayIso())
+                val cal = Calendar.getInstance()
+                cal.time = isoDateFormat.parse(start) ?: cal.time
+                (0..6).map {
+                    val d = isoDateFormat.format(cal.time)
+                    cal.add(Calendar.DAY_OF_MONTH, 1)
+                    d
+                }
+            }
+            "month" -> {
+                val year = body.year ?: Calendar.getInstance().get(Calendar.YEAR)
+                val month = body.month ?: 1
+                val cal = Calendar.getInstance()
+                cal.set(year, month - 1, 1)
+                val daysInMonth = cal.getActualMaximum(Calendar.DAY_OF_MONTH)
+                (1..daysInMonth).map { day -> String.format(Locale.US, "%04d-%02d-%02d", year, month, day) }
+            }
+            "year" -> {
+                val year = body.year ?: Calendar.getInstance().get(Calendar.YEAR)
+                val cal = Calendar.getInstance()
+                cal.set(year, Calendar.JANUARY, 1)
+                val daysInYear = cal.getActualMaximum(Calendar.DAY_OF_YEAR)
+                (0 until daysInYear).map {
+                    val d = isoDateFormat.format(cal.time)
+                    cal.add(Calendar.DAY_OF_MONTH, 1)
+                    d
+                }
+            }
+            "dates" -> body.dates.orEmpty()
+            else -> listOfNotNull(body.date)
+        }
+    }
+
+    private fun TodoEntity.toDto(): TodoDto = TodoDto(
+        id = id,
+        title = title,
+        date = date,
+        time = time,
+        sort_order = sortOrder,
+        manual_sort = manualSort,
+        status = status,
+        is_template = isTemplate,
+        comment = comment,
+        attachment_path = attachmentPath,
+        attachment_type = attachmentType,
+        original_date = originalDate,
+        carried_count = carriedCount,
+        alarm_stopped = alarmStopped,
+        notify_enabled = notifyEnabled,
+        created_at = isoDateTimeFormat.format(createdAt),
+        updated_at = isoDateTimeFormat.format(updatedAt),
+        completed_at = completedAt?.let { isoDateTimeFormat.format(it) }
+    )
+
+    /** A file already copied into this app's own permanent storage — there is nothing to "upload" any more. */
+    class AttachmentFile(val path: String, val type: String) {
         companion object {
             fun fromUri(context: Context, uri: Uri, suggestedExtension: String): AttachmentFile? {
                 return try {
@@ -122,12 +302,19 @@ class TodoRepository(private val context: Context) {
                         ?: MimeTypeMap.getSingleton().getMimeTypeFromExtension(suggestedExtension)
                         ?: "application/octet-stream"
                     val ext = MimeTypeMap.getSingleton().getExtensionFromMimeType(mime) ?: suggestedExtension
-                    val outFile = File(context.cacheDir, "upload_${System.currentTimeMillis()}.$ext")
+                    val type = when {
+                        mime.startsWith("image/") -> "image"
+                        mime.startsWith("video/") -> "video"
+                        mime.startsWith("audio/") -> "voice"
+                        else -> "file"
+                    }
+                    val attachmentsDir = File(context.filesDir, "attachments").apply { mkdirs() }
+                    val outFile = File(attachmentsDir, "${UUID.randomUUID()}.$ext")
                     resolver.openInputStream(uri)?.use { input ->
                         outFile.outputStream().use { output -> input.copyTo(output) }
                     }
                     if (!outFile.exists() || outFile.length() == 0L) return null
-                    AttachmentFile(outFile, mime)
+                    AttachmentFile(outFile.absolutePath, type)
                 } catch (e: Exception) {
                     null
                 }

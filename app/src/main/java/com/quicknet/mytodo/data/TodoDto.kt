@@ -1,9 +1,10 @@
 package com.quicknet.mytodo.data
 
 /**
- * Mirrors exactly what api/functions.php's todo_row_to_array() returns.
- * Kept as the single source of truth for the to-do shape on the Android
- * side — the PHP backend is untouched, so this must track it.
+ * The shape every screen in the app works with. [TodoRepository] maps this
+ * to and from [com.quicknet.mytodo.data.local.TodoEntity], the actual
+ * on-device SQLite row — kept as a separate, stable shape so the UI layer
+ * never needs to know anything changed underneath it.
  */
 data class TodoDto(
     val id: Int,
@@ -15,7 +16,7 @@ data class TodoDto(
     val status: String, // "pending" | "completed"
     val is_template: Boolean,
     val comment: String?,
-    val attachment_path: String?, // relative to the server's /api/ folder
+    val attachment_path: String?, // absolute path under this app's own files dir, or null
     val attachment_type: String?, // "image" | "video" | "voice" | "file"
     val original_date: String?,
     val carried_count: Int,
@@ -36,18 +37,7 @@ data class TodayData(val date: String, val items: List<TodoDto>)
 data class CreateResult(val id: Int)
 data class CopyResult(val created: Int, val dates: List<String>)
 
-data class ApiEnvelope<T>(
-    val ok: Boolean,
-    val data: T? = null,
-    val error: String? = null,
-    val message: String? = null
-) {
-    fun messageOrError(): String = message ?: error ?: "Unknown server error"
-}
-
-// ---- Request bodies for the two JSON-body actions ----
-data class ReorderBody(val ids: List<String>)
-
+/** Which date(s) a "copy common to-dos to…" action should land on. */
 data class CopyTemplatesBody(
     val ids: List<Int>,
     val scope: String, // "day" | "week" | "month" | "year" | "dates"

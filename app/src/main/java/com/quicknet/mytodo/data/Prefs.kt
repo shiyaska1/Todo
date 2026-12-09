@@ -4,38 +4,20 @@ import android.content.Context
 import android.content.SharedPreferences
 
 /**
- * All local app settings in one place: the server address (pointing at
- * the same PHP backend the web PWA uses) and a couple of onboarding/
- * bookkeeping flags. Deliberately simple SharedPreferences — there is
- * no local database; the server is always the source of truth, exactly
- * like the web app.
+ * All local app settings in one place. The app works entirely offline —
+ * every to-do lives in the on-device SQLite database
+ * ([com.quicknet.mytodo.data.local.AppDatabase]); this is just small
+ * bookkeeping flags (onboarding done, which alarms are armed, whether
+ * the background keep-alive service is wanted).
  */
 object Prefs {
     private const val FILE = "mytodo_prefs"
-    private const val KEY_SERVER_URL = "server_root_url"
     private const val KEY_ONBOARDED = "onboarded"
     private const val KEY_SCHEDULED_IDS = "scheduled_alarm_ids"
     private const val KEY_FOREGROUND_SERVICE_ENABLED = "foreground_service_enabled"
 
     private fun sp(context: Context): SharedPreferences =
         context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
-
-    /** e.g. "https://yourdomain.com/todo/todo-app/" — always ends with "/". */
-    fun getServerRootUrl(context: Context): String = sp(context).getString(KEY_SERVER_URL, "") ?: ""
-
-    fun setServerRootUrl(context: Context, url: String) {
-        var u = url.trim()
-        if (u.isNotEmpty() && !u.endsWith("/")) u += "/"
-        sp(context).edit().putString(KEY_SERVER_URL, u).apply()
-    }
-
-    /** What Retrofit's baseUrl should be — the server root plus "api/". */
-    fun getApiBaseUrl(context: Context): String {
-        val root = getServerRootUrl(context)
-        return if (root.isEmpty()) "" else root + "api/"
-    }
-
-    fun isConfigured(context: Context): Boolean = getServerRootUrl(context).isNotEmpty()
 
     fun isOnboarded(context: Context): Boolean = sp(context).getBoolean(KEY_ONBOARDED, false)
     fun setOnboarded(context: Context, value: Boolean) {

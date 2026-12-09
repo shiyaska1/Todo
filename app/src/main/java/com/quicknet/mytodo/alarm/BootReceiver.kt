@@ -3,7 +3,6 @@ package com.quicknet.mytodo.alarm
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import com.quicknet.mytodo.data.Prefs
 import com.quicknet.mytodo.service.TodoForegroundService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -17,8 +16,6 @@ import kotlinx.coroutines.withTimeoutOrNull
  */
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (!Prefs.isConfigured(context)) return
-
         val pendingResult = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {

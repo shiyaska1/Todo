@@ -86,7 +86,7 @@ class TodayFragment : Fragment() {
                 currentItems = data.items.toMutableList()
                 adapter.submitList(currentItems.toList())
                 binding.emptyText.visibility = if (currentItems.isEmpty()) View.VISIBLE else View.GONE
-                // Keep alarms in sync with whatever the server now says.
+                // Keep alarms in sync with whatever the local database now says.
                 AlarmScheduler.applySchedule(requireContext(), data.items)
 
                 pendingOpenId?.let { id ->

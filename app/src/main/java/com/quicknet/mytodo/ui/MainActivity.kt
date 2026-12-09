@@ -19,7 +19,7 @@ class MainActivity : AppCompatActivity() {
         setContentView(binding.root)
         setSupportActionBar(binding.toolbar)
 
-        if (!Prefs.isOnboarded(this) || !Prefs.isConfigured(this)) {
+        if (!Prefs.isOnboarded(this)) {
             startActivity(Intent(this, OnboardingActivity::class.java))
             finish()
             return

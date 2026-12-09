@@ -222,14 +222,21 @@ class EditTodoActivity : AppCompatActivity() {
 
     private fun showExistingAttachment() {
         val path = editing?.attachment_path ?: return
-        val url = repo.attachmentUrl(path)
-        binding.attachPreviewText.visibility = android.view.View.VISIBLE
-        binding.attachPreviewText.text = when (editing?.attachment_type) {
-            "image" -> "🖼 Current attachment: image"
-            "video" -> "🎬 Current attachment: video"
-            "voice" -> "🎤 Current attachment: voice note"
-            else -> "📎 Current attachment"
-        } + " ($url)"
+        val file = File(path)
+        if (!file.exists()) return
+
+        if (editing?.attachment_type == "image") {
+            val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+            binding.attachPreviewImage.setImageURI(uri)
+            binding.attachPreviewImage.visibility = android.view.View.VISIBLE
+        } else {
+            binding.attachPreviewText.visibility = android.view.View.VISIBLE
+            binding.attachPreviewText.text = when (editing?.attachment_type) {
+                "video" -> "🎬 Current attachment: video"
+                "voice" -> "🎤 Current attachment: voice note"
+                else -> "📎 Current attachment"
+            }
+        }
     }
 
     private fun save() {

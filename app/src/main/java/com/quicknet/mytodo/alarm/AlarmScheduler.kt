@@ -31,9 +31,8 @@ object AlarmScheduler {
     const val EXTRA_TODO_TITLE = "todo_title"
     const val EXTRA_TODO_TIME = "todo_time"
 
-    /** Re-fetches today's list from the server and arms/disarms alarms to match it exactly. */
+    /** Re-reads today's list from the local database and arms/disarms alarms to match it exactly. */
     suspend fun syncAndScheduleAll(context: Context) {
-        if (!Prefs.isConfigured(context)) return
         val repo = TodoRepository(context)
         val result = repo.today()
         val items = result.getOrNull()?.items ?: run {

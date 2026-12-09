@@ -12,10 +12,9 @@
         android:padding="24dp">
 
         <TextView
-            android:id="@+id/txtServerTitle"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="@string/server_setup_title"
+            android:text="@string/offline_intro_title"
             android:textSize="20sp"
             android:textStyle="bold" />
 
@@ -23,23 +22,8 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:text="@string/server_setup_hint"
+            android:text="@string/offline_intro_body"
             android:textSize="14sp" />
-
-        <com.google.android.material.textfield.TextInputLayout
-            android:id="@+id/serverUrlLayout"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:hint="@string/server_url_label">
-
-            <com.google.android.material.textfield.TextInputEditText
-                android:id="@+id/editServerUrl"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:inputType="textUri"
-                android:singleLine="true" />
-        </com.google.android.material.textfield.TextInputLayout>
 
         <View
             android:layout_width="match_parent"

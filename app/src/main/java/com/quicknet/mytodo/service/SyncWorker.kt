@@ -3,7 +3,6 @@ package com.quicknet.mytodo.service
 import android.content.Context
 import androidx.work.*
 import com.quicknet.mytodo.alarm.AlarmScheduler
-import com.quicknet.mytodo.data.Prefs
 import java.util.concurrent.TimeUnit
 
 /**
@@ -15,7 +14,6 @@ import java.util.concurrent.TimeUnit
 class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
-        if (!Prefs.isConfigured(applicationContext)) return Result.success()
         return try {
             AlarmScheduler.syncAndScheduleAll(applicationContext)
             Result.success()
@@ -28,12 +26,10 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         private const val UNIQUE_NAME = "todo_periodic_sync"
 
         fun schedule(context: Context) {
-            val constraints = Constraints.Builder()
-                .setRequiredNetworkType(NetworkType.CONNECTED)
-                .build()
-
+            // No network constraint — this app works fully offline, so the
+            // periodic re-sync/re-arm job must be free to run with no
+            // connectivity at all.
             val request = PeriodicWorkRequestBuilder<SyncWorker>(15, TimeUnit.MINUTES)
-                .setConstraints(constraints)
                 .setBackoffCriteria(BackoffPolicy.LINEAR, 1, TimeUnit.MINUTES)
                 .build()
 
